@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffda45" />
+  <meta name="description" content="jubeat U'nit 입문 이벤트 - 미션에 도전하고 유비트의 재미를 발견해보세요!" />
+  <title>jubeat U'nit — Beginner Quest</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gmarket+Sans:wght@400;500;700&family=Pretendard:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#home" aria-label="jubeat U'nit 이벤트 홈">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="brand-word">jubeat <b>U'nit</b></span>
+      </a>
+      <nav class="main-nav" aria-label="주 메뉴">
+        <button class="nav-link active" data-route="home">CHALLENGE</button>
+        <button class="nav-link" data-route="guide">HOW TO PLAY</button>
+      </nav>
+      <div class="top-actions">
+        <span class="event-chip"><span class="live-dot"></span> BEGINNER EVENT</span>
+        <button class="admin-entry" id="adminEntry"><span class="admin-icon">▦</span><span>운영진</span></button>
+      </div>
+    </header>
+
+    <main id="app" class="main-content" aria-live="polite"></main>
+
+    <footer class="footer">
+      <div class="footer-brand"><span class="mini-mark">U</span> jubeat U'nit Beginner Quest</div>
+      <span>성균관대학교 리듬게임 톡방 이벤트 · 비공식 팬 이벤트</span>
+    </footer>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="modalClose" aria-label="닫기">×</button>
+      <div id="modalContent"></div>
+    </section>
+  </div>
+  <input type="file" id="globalFileInput" accept="image/*" hidden />
+  <script src="app.js"></script>
+</body>
+</html>
