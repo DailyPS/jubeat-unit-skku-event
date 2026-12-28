@@ -176,6 +176,56 @@ function stageStatus(participant, stage) {
   return 'locked';
 }
 
+// Bridge the prototype's view state to real Next.js App Router URLs.
+// The original standalone prototype remains usable at /prototype/index.html.
+const isNextAppShell = Boolean(document.querySelector('[data-next-shell="true"]'));
+
+function applyRouteFromPath(pathname) {
+  const path = String(pathname || '/').replace(/\/+$/, '') || '/';
+  if (path === '/guide') {
+    view = 'guide';
+    return;
+  }
+  const stageMatch = path.match(/^\/stage\/(\d+)$/);
+  if (stageMatch) {
+    view = 'stage';
+    selectedStageId = Number(stageMatch[1]);
+    return;
+  }
+  const adminRoutes = {
+    '/admin': 'overview',
+    '/admin/submissions': 'submissions',
+    '/admin/content': 'content',
+    '/admin/participants': 'participants'
+  };
+  if (adminRoutes[path]) {
+    view = 'admin';
+    adminTab = adminRoutes[path];
+    return;
+  }
+  view = 'home';
+}
+
+function pathForCurrentView() {
+  if (view === 'guide') return '/guide';
+  if (view === 'stage') return `/stage/${Number(selectedStageId) || 1}`;
+  if (view === 'admin') {
+    if (adminTab === 'submissions') return '/admin/submissions';
+    if (adminTab === 'content') return '/admin/content';
+    if (adminTab === 'participants') return '/admin/participants';
+    return '/admin';
+  }
+  return '/';
+}
+
+function syncRouteToView() {
+  if (!isNextAppShell) return;
+  const target = pathForCurrentView();
+  if (window.location.pathname !== target) {
+    window.dispatchEvent(new CustomEvent('jubeat:navigate', { detail: target }));
+  }
+}
+
 function toast(message) {
   const region = $('#toastRegion');
   const node = document.createElement('div');
@@ -565,7 +615,10 @@ app.addEventListener('click', async e => {
   else if (action === 'close-modal') closeModal();
 });
 
-$('#adminEntry').addEventListener('click', () => { if (!adminAuthed) showAdminLogin(); else { view='admin'; render(); } });
+$('#adminEntry').addEventListener('click', () => {
+  if (!adminAuthed) { adminTab = 'overview'; showAdminLogin(); }
+  else { view='admin'; adminTab='overview'; render(); }
+});
 $$('.nav-link').forEach(btn => btn.addEventListener('click', () => {
   $$('.nav-link').forEach(x=>x.classList.toggle('active', x===btn));
   view = btn.dataset.route; render(); window.scrollTo(0,0);
@@ -604,7 +657,7 @@ modalContent.addEventListener('submit', e => {
   if (e.target.id === 'adminLoginForm') {
     e.preventDefault(); const pin = new FormData(e.target).get('pin');
     if (pin !== ADMIN_PIN) { toast('PIN이 올바르지 않습니다.'); return; }
-    adminAuthed=true; closeModal(); view='admin'; adminTab='overview'; render(); toast('운영진 모드에 접속했습니다.');
+    adminAuthed=true; closeModal(); view='admin'; render(); toast('운영진 모드에 접속했습니다.');
   }
 });
 
@@ -727,8 +780,18 @@ function render() {
   else if (view === 'admin') renderAdmin();
   else { view='home'; renderHome(); }
   $$('.nav-link').forEach(btn=>btn.classList.toggle('active', btn.dataset.route===view || (view==='stage' && btn.dataset.route==='home')));
+  syncRouteToView();
   window.scrollTo?.(0, 0);
 }
 
-// Init
+if (isNextAppShell) {
+  window.addEventListener('jubeat:route-change', event => {
+    const pathname = event.detail || window.location.pathname;
+    applyRouteFromPath(pathname);
+    render();
+  });
+}
+
+// Init from the actual URL, so direct links and refreshes open the right view.
+applyRouteFromPath(window.location.pathname);
 render();
