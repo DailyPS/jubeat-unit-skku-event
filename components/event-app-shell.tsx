@@ -9,6 +9,7 @@ import { loadCurrentParticipant, saveParticipantNickname } from '@/lib/supabase/
 import { getSupabaseErrorInfo, getParticipantErrorMessage } from '@/lib/supabase/errors';
 import { loadPublicEventContent } from '@/lib/supabase/content';
 import { loadParticipantSubmissions, uploadMissionEvidence } from '@/lib/supabase/submissions';
+import Link from 'next/link';
 
 export function EventAppShell() {
   const pathname = usePathname() || '/';
@@ -335,10 +336,10 @@ export function EventAppShell() {
     <>
       <div className="app-shell" data-next-shell="true">
         <header className="topbar">
-          <a className="brand" href="/" aria-label="jubeat U'nit 이벤트 홈">
+          <Link className="brand" href="/" aria-label="jubeat U'nit 이벤트 홈">
             <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
             <span className="brand-word">jubeat <b>U&apos;nit</b></span>
-          </a>
+          </Link>
           <nav className="main-nav" aria-label="주 메뉴">
             <button className="nav-link active" data-route="home" type="button">CHALLENGE</button>
             <button className="nav-link" data-route="guide" type="button">HOW TO PLAY</button>
