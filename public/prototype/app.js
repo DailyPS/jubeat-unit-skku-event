@@ -617,7 +617,7 @@ function renderParticipantsAdmin() {
         <div class="stat-card"><span>검수 대기</span><strong>${Number(summary.pendingMissions || 0)}</strong><small>최신 제출 상태 기준</small></div>
       </div>
       <section class="admin-panel"><div class="panel-head"><h2>참가자 진행 현황</h2><span class="small-muted">${adminParticipants.length}명 · 상세 보기에서 스테이지별 상태 확인</span></div>
-        <div class="table-wrap"><table class="data-table participant-table"><thead><tr><th>참가자</th><th>클리어 스테이지</th><th>승인 미션</th><th>미션 진행률</th><th>검수 상태</th><th>상세</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">♙</div>아직 등록된 참가자가 없습니다.</div></td></tr>'}</tbody></table></div>
+        <div class="table-wrap"><table class="data-table participant-table"><thead><tr><th>참가자</th><th>클리어 스테이지</th><th>승인 미션</th><th>미션 진행률</th><th>검수 상태</th><th>상세</th></tr></thead><tbody>${rows || '<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">♙</div>아직 등록된 참가자가 없습니다.</div></td></tr>'}</tbody></table></div>
       </section><p class="participant-sync-note">진행 현황은 15초마다 자동으로 갱신됩니다. 다른 운영자가 검수한 결과도 잠시 후 반영됩니다.</p>`;
   }
   const rows = state.participants.map(p => `<tr><td><strong>${escapeHtml(p.nickname)}</strong><div class="small-muted">가입 ${dateLabel(p.createdAt)}</div></td><td>${state.stages.filter(s=>stageIsDone(p,s.id)).length} / ${state.stages.length}</td><td>${approvedMissionCount(p)} / ${state.stages.reduce((n,s)=>n+s.missions.length,0)}</td><td>${Math.round(overallStageProgress(p))}%</td><td><button class="btn btn-outline" data-action="admin-view-participant" data-user="${p.id}">상세</button> <button class="btn btn-danger" data-action="delete-participant" data-user="${p.id}">삭제</button></td></tr>`).join('');
