@@ -678,9 +678,73 @@ function showRemoteParticipantDetails(participantId) {
       <div><span>승인 미션</span><strong>${Number(participant.approvedMissions || 0)} / ${Number(participant.totalMissions || 0)}</strong></div>
     </div>
     ${stageCards}
-    <div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">닫기</button></div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" data-action="delete-remote-participant" data-user="${escapeHtml(participant.id)}">참가자 데이터 삭제</button>
+      <button class="btn btn-primary" data-action="close-modal">닫기</button>
+    </div>
   </div>`);
 }
+
+function showRemoteParticipantDeleteConfirm(participantId) {
+  const participant = adminParticipants.find(item => item.id === participantId);
+  if (!participant) return toast('참가자 정보를 찾을 수 없습니다. 목록을 새로고침해 주세요.');
+
+  openModal(`<div class="participant-delete-confirm">
+    <div class="eyebrow">IRREVERSIBLE ACTION</div>
+    <h2 id="modalTitle">참가자 데이터 삭제</h2>
+    <p><strong>${escapeHtml(participant.nickname)}</strong> 참가자와 연결된 데이터를 모두 삭제합니다.</p>
+    <div class="admin-login-error" role="note" style="margin:12px 0;">
+      삭제되는 항목: 참가자 닉네임 및 익명 인증 계정, 모든 스테이지 제출·검수 기록, 스테이지 클리어 기록, 제출 사진.
+      <br />삭제 후에는 복구할 수 없습니다.
+    </div>
+    <form id="deleteRemoteParticipantForm" data-user="${escapeHtml(participant.id)}">
+      <div class="field">
+        <label>실수로 삭제하지 않도록 닉네임을 그대로 입력해 주세요.</label>
+        <input class="text-input" name="confirmationNickname" maxlength="20" autocomplete="off" placeholder="${escapeHtml(participant.nickname)}" required />
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-outline" type="button" data-action="close-modal">취소</button>
+        <button class="btn btn-danger" type="submit">참가자 데이터 모두 삭제</button>
+      </div>
+    </form>
+  </div>`);
+}
+
+async function deleteRemoteParticipant(participantId, confirmationNickname) {
+  const participant = adminParticipants.find(item => item.id === participantId);
+  if (!participant) return toast('참가자 정보를 찾을 수 없습니다. 목록을 새로고침해 주세요.');
+  if (confirmationNickname !== participant.nickname) return toast('닉네임이 일치하지 않습니다. 다시 확인해 주세요.');
+
+  const hideOverlay = showApplyingOverlay('참가자와 연결된 데이터 및 사진을 정리하고 있어요.');
+  try {
+    const result = await requestAdminJson(`/api/admin/participants/${encodeURIComponent(participantId)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirmationNickname }),
+    });
+
+    await loadAdminData(false);
+    closeModal();
+    renderAdminPreservingScroll();
+
+    if (result.storageCleanupComplete === false) {
+      toast(result.message || '참가자 데이터는 삭제했지만 일부 사진 파일 정리가 완료되지 않았습니다.');
+    } else {
+      toast(`${participant.nickname} 참가자와 연결된 테스트 데이터가 삭제되었습니다.`);
+    }
+  } catch (error) {
+    if (error.status === 401) {
+      adminAuthed = false;
+      stopAdminAutoRefresh();
+      closeModal();
+      showAdminLogin('운영진 세션이 만료되었습니다. 다시 로그인해 주세요.');
+      return;
+    }
+    toast(error instanceof Error ? error.message : '참가자 데이터를 삭제하지 못했습니다. 목록을 새로고침해 상태를 확인해 주세요.');
+  } finally {
+    hideOverlay();
+  }
+}
+
 function showAdminLogin(message = '') {
   openModal(`<h2 id="modalTitle">운영진 로그인</h2><p>이벤트 관리 페이지에 접근하려면 운영진 PIN을 입력해 주세요.</p>${message ? `<p class="admin-login-error" role="alert">${escapeHtml(message)}</p>` : ''}<form id="adminLoginForm"><div class="field"><label>관리자 PIN</label><input class="text-input" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN 입력" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">로그인</button></div></form><p class="small-muted">운영진 인증은 서버에서 확인하며 세션은 이 브라우저에 안전한 쿠키로 유지됩니다.</p>`);
 }
@@ -847,6 +911,7 @@ app.addEventListener('click', async e => {
   else if (action === 'restore-mission') void restoreMission(btn.dataset.stage, btn.dataset.mission, btn);
   else if (action === 'delete-participant') deleteParticipant(btn.dataset.user);
   else if (action === 'admin-view-participant') { if (isNextAppShell) showRemoteParticipantDetails(btn.dataset.user); else showParticipantDetails(btn.dataset.user); }
+  else if (action === 'delete-remote-participant') { if (isNextAppShell) showRemoteParticipantDeleteConfirm(btn.dataset.user); }
   else if (action === 'show-reward') showReward();
   else if (action === 'close-modal') closeModal();
 });
@@ -1229,6 +1294,12 @@ modalContent.addEventListener('submit', e => {
     e.preventDefault(); const data = new FormData(e.target); const reason = String(data.get('reason') || '').trim(); if (!reason) return;
     if (isNextAppShell) void reviewRemoteSubmission(e.target.dataset.submission, 'rejected', reason);
     else { const {user,mission} = e.target.dataset; closeModal(); reviewSubmission(user,mission,'rejected',reason); }
+  } else if (e.target.id === 'deleteRemoteParticipantForm') {
+    e.preventDefault();
+    const form = e.target;
+    const data = new FormData(form);
+    const confirmationNickname = String(data.get('confirmationNickname') || '');
+    void deleteRemoteParticipant(form.dataset.user, confirmationNickname);
   }
 });
 
