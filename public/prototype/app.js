@@ -9,6 +9,7 @@ const STORAGE_KEY = 'jubeat_unit_beginner_quest_v1';
 const ACTIVE_USER_KEY = 'jubeat_unit_active_participant_v1';
 const DB_NAME = 'jubeat-unit-media';
 const DB_STORE = 'photos';
+const ADMIN_STAGE_ACCORDION_KEY = 'jubeat_admin_stage_accordion_v1';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -503,6 +504,30 @@ function renderAdminTab() {
   if (adminTab === 'content') return renderQuizSettingsEditor();
   return renderParticipantsAdmin();
 }
+function readAdminStageAccordionState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ADMIN_STAGE_ACCORDION_KEY) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+function isAdminStageAccordionOpen(stageId, index) {
+  const saved = readAdminStageAccordionState();
+  const value = saved[String(stageId)];
+  // 처음 사용하는 경우에는 첫 번째 스테이지만 펼쳐 간결하게 시작합니다.
+  return typeof value === 'boolean' ? value : index === 0;
+}
+function persistAdminStageAccordionState(stageId, isOpen) {
+  try {
+    const saved = readAdminStageAccordionState();
+    saved[String(stageId)] = Boolean(isOpen);
+    localStorage.setItem(ADMIN_STAGE_ACCORDION_KEY, JSON.stringify(saved));
+  } catch {
+    // 저장소를 사용할 수 없는 환경에서도 아코디언 자체는 정상 동작합니다.
+  }
+}
+
 function renderQuizSettingsEditor() {
   if (!adminContent?.stages?.length) {
     return '<section class="data-state-card"><div class="eyebrow">ADMIN CONTENT</div><h1>콘텐츠 정보를 불러오지 못했어요.</h1><p>데이터 새로고침을 눌러 다시 시도해 주세요.</p></section>';
@@ -521,7 +546,7 @@ function renderQuizSettingsEditor() {
     </form>
   </section>`;
 
-  const stageCards = adminContent.stages.map(stage => {
+  const stageCards = adminContent.stages.map((stage, stageIndex) => {
     const quizSettings = adminQuizSettings[String(stage.id)] || { quizPrompt: stage.quizPrompt || '', acceptedAnswers: [] };
     const answers = Array.isArray(quizSettings.acceptedAnswers) ? quizSettings.acceptedAnswers.join('\n') : '';
     const activeMissions = stage.missions.filter(m => m.isActive);
@@ -530,6 +555,7 @@ function renderQuizSettingsEditor() {
       const found = activeMissions.findIndex(m => Number(m.position) === position);
       return `<span class="admin-board-cell ${found >= 0 ? 'occupied' : ''}">${found >= 0 ? String(found + 1).padStart(2, '0') : ''}</span>`;
     }).join('');
+    const accordionOpen = isAdminStageAccordionOpen(stage.id, stageIndex);
 
     const missionEditors = activeMissions.map((mission, index) => {
       const options = Array.from({ length: 16 }, (_, position) => `<option value="${position}" ${Number(mission.position) === position ? 'selected' : ''}>${position + 1}번 패널 · ${Math.floor(position / 4) + 1}행 ${position % 4 + 1}열</option>`).join('');
@@ -541,14 +567,18 @@ function renderQuizSettingsEditor() {
           <div class="field"><label>4×4 패널 위치</label><select class="select-input" data-mission-field="position">${options}</select><small>각 활성 미션은 서로 다른 패널 칸을 사용합니다.</small></div>
           <div class="field full"><label>미션 설명 및 도전 조건</label><textarea class="text-area" data-mission-field="description" maxlength="1000">${escapeHtml(mission.description)}</textarea></div>
         </div>
-        <div class="mission-editor-hint">미션 내용과 패널 위치는 스테이지 하단의 일괄 저장 버튼으로 한 번에 반영됩니다.</div>
       </div>`;
     }).join('');
 
     const archivedMarkup = archivedMissions.length ? `<details class="admin-panel" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">비활성 미션 ${archivedMissions.length}개 보기</summary>${archivedMissions.map(mission => `<div class="mission-editor-item"><div class="editor-item-top"><strong>${escapeHtml(mission.title)}</strong><button class="btn btn-outline" type="button" data-action="restore-mission" data-stage="${stage.id}" data-mission="${escapeHtml(mission.id)}">다시 활성화</button></div><small>기존 ${Number(mission.position) + 1}번 패널 · 제출 이력 보존</small><p class="small-muted">${escapeHtml(mission.description)}</p></div>`).join('')}</details>` : '';
 
-    return `<section class="admin-panel stage-editor" data-stage-editor="${stage.id}">
-      <div class="panel-head"><h2>STAGE 0${stage.id} · ${escapeHtml(stage.title)}</h2><span class="badge-admin">${activeMissions.length}/16 ACTIVE</span></div>
+    return `<details class="admin-panel stage-editor admin-stage-accordion" data-stage-editor="${stage.id}" data-stage-accordion="${stage.id}" ${accordionOpen ? 'open' : ''}>
+      <summary class="admin-stage-accordion-summary">
+        <span class="admin-stage-accordion-heading"><span class="admin-stage-accordion-kicker">STAGE 0${stage.id}</span><strong>${escapeHtml(stage.title)}</strong></span>
+        <span class="badge-admin">${activeMissions.length}/16 ACTIVE</span>
+        <span class="admin-stage-accordion-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="admin-stage-accordion-content">
       <div class="form-grid">
         <div class="field"><label>스테이지 이름</label><input class="text-input" data-stage-field="title" data-stage="${stage.id}" maxlength="80" value="${escapeHtml(stage.title)}" /></div>
         <div class="field full"><label>스테이지 설명</label><textarea class="text-area" data-stage-field="description" data-stage="${stage.id}" maxlength="500">${escapeHtml(stage.description)}</textarea></div>
@@ -566,11 +596,11 @@ function renderQuizSettingsEditor() {
       <div class="panel-head" style="margin-top:18px"><h2>패널 미션 ${activeMissions.length}/16</h2><button class="btn btn-yellow" type="button" data-action="add-mission" data-stage="${stage.id}" ${activeMissions.length >= 16 ? 'disabled' : ''}>+ 미션 추가</button></div>
       ${missionEditors || '<div class="empty-state">활성 미션이 없습니다. 미션을 추가해 주세요.</div>'}
       <div class="admin-save-all-row">
-        <div><strong>스테이지 미션 변경사항</strong><small>이 스테이지의 미션 이름·설명·인증 방식·4×4 위치를 한 번에 저장합니다.</small></div>
         <button class="btn btn-primary" type="button" data-action="save-stage-missions" data-stage="${stage.id}">변경사항 한 번에 저장</button>
       </div>
       ${archivedMarkup}
-    </section>`;
+      </div>
+    </details>`;
   }).join('');
 
   return `<div class="admin-heading"><div><h1>이벤트 · 미션 관리</h1><p>이벤트 기본 정보, 스테이지, 4×4 패널 미션과 보너스 퀴즈를 관리합니다. 저장한 내용은 Supabase에 반영됩니다.</p></div><span class="badge-admin">${adminContent.stages.length} STAGES · ${activeMissionCount} MISSIONS</span></div>
@@ -693,9 +723,15 @@ function showRemoteParticipantDeleteConfirm(participantId) {
     <div class="eyebrow">IRREVERSIBLE ACTION</div>
     <h2 id="modalTitle">참가자 데이터 삭제</h2>
     <p><strong>${escapeHtml(participant.nickname)}</strong> 참가자와 연결된 데이터를 모두 삭제합니다.</p>
-    <div class="admin-login-error" role="note" style="margin:12px 0;">
-      삭제되는 항목: 참가자 닉네임 및 익명 인증 계정, 모든 스테이지 제출·검수 기록, 스테이지 클리어 기록, 제출 사진.
-      <br />삭제 후에는 복구할 수 없습니다.
+    <div class="participant-delete-warning" role="note" aria-label="삭제 안내">
+      <div class="participant-delete-warning-heading"><span aria-hidden="true">!</span><strong>삭제되는 항목</strong></div>
+      <ul>
+        <li>참가자 닉네임 및 익명 인증 계정</li>
+        <li>모든 스테이지 제출·검수 기록</li>
+        <li>스테이지 클리어 기록</li>
+        <li>제출 사진</li>
+      </ul>
+      <p>삭제 후에는 복구할 수 없습니다.</p>
     </div>
     <form id="deleteRemoteParticipantForm" data-user="${escapeHtml(participant.id)}">
       <div class="field">
@@ -865,6 +901,13 @@ async function completeSelfMission(missionId, stageId, button) {
     toast(error instanceof Error ? error.message : '미션 완료를 저장하지 못했습니다.');
   }
 }
+
+// Native details toggle events do not bubble consistently; capture them at the app root.
+app.addEventListener('toggle', event => {
+  const accordion = event.target;
+  if (!accordion || accordion.tagName !== 'DETAILS' || !accordion.matches('[data-stage-accordion]')) return;
+  persistAdminStageAccordionState(accordion.dataset.stageAccordion, accordion.open);
+}, true);
 
 // Actions
 app.addEventListener('click', async e => {
