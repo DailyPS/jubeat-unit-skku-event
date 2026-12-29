@@ -598,12 +598,10 @@ function renderParticipantsAdmin() {
       const totalMissions = Number(participant.totalMissions || 0);
       const pending = Number(participant.pendingMissions || 0);
       const rejected = Number(participant.rejectedMissions || 0);
-      const progress = Number(participant.missionProgressPercent || 0);
       return `<tr>
         <td><strong>${escapeHtml(participant.nickname)}</strong><div class="small-muted">최근 활동 ${dateLabel(participant.lastActivityAt)}</div></td>
         <td><strong>${completed} / ${totalStages}</strong><div class="small-muted">스테이지 클리어</div></td>
         <td><strong>${approved} / ${totalMissions}</strong><div class="small-muted">승인 미션</div></td>
-        <td><div class="participant-progress-cell"><div class="participant-progress-track"><span style="width:${Math.max(0,Math.min(100,progress))}%"></span></div><strong>${progress}%</strong></div></td>
         <td><span class="participant-state-counts"><span class="pill pill-pending">대기 ${pending}</span><span class="pill pill-rejected">반려 ${rejected}</span></span></td>
         <td><button class="btn btn-outline" data-action="admin-view-participant" data-user="${escapeHtml(participant.id)}">상세 보기</button></td>
       </tr>`;
@@ -616,8 +614,8 @@ function renderParticipantsAdmin() {
         <div class="stat-card"><span>승인된 미션</span><strong>${Number(summary.approvedMissions || 0)}</strong><small>현재 활성 미션 기준</small></div>
         <div class="stat-card"><span>검수 대기</span><strong>${Number(summary.pendingMissions || 0)}</strong><small>최신 제출 상태 기준</small></div>
       </div>
-      <section class="admin-panel"><div class="panel-head"><h2>참가자 진행 현황</h2><span class="small-muted">${adminParticipants.length}명 · 상세 보기에서 스테이지별 상태 확인</span></div>
-        <div class="table-wrap"><table class="data-table participant-table"><thead><tr><th>참가자</th><th>클리어 스테이지</th><th>승인 미션</th><th>미션 진행률</th><th>검수 상태</th><th>상세</th></tr></thead><tbody>${rows || '<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">♙</div>아직 등록된 참가자가 없습니다.</div></td></tr>'}</tbody></table></div>
+      <section class="admin-panel"><div class="panel-head"><h2>참가자 진행 현황</h2><span class="small-muted">${adminParticipants.length}명 · 상세 보기에서 스테이지별 패널 확인</span></div>
+        <div class="table-wrap"><table class="data-table participant-table"><thead><tr><th>참가자</th><th>클리어 스테이지</th><th>승인 미션</th><th>검수 상태</th><th>상세</th></tr></thead><tbody>${rows || '<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">♙</div>아직 등록된 참가자가 없습니다.</div></td></tr>'}</tbody></table></div>
       </section><p class="participant-sync-note">진행 현황은 15초마다 자동으로 갱신됩니다. 다른 운영자가 검수한 결과도 잠시 후 반영됩니다.</p>`;
   }
   const rows = state.participants.map(p => `<tr><td><strong>${escapeHtml(p.nickname)}</strong><div class="small-muted">가입 ${dateLabel(p.createdAt)}</div></td><td>${state.stages.filter(s=>stageIsDone(p,s.id)).length} / ${state.stages.length}</td><td>${approvedMissionCount(p)} / ${state.stages.reduce((n,s)=>n+s.missions.length,0)}</td><td>${Math.round(overallStageProgress(p))}%</td><td><button class="btn btn-outline" data-action="admin-view-participant" data-user="${p.id}">상세</button> <button class="btn btn-danger" data-action="delete-participant" data-user="${p.id}">삭제</button></td></tr>`).join('');
@@ -627,16 +625,61 @@ function renderParticipantsAdmin() {
 function showRemoteParticipantDetails(participantId) {
   const participant = adminParticipants.find(item => item.id === participantId);
   if (!participant) return toast('참가자 정보를 찾을 수 없습니다. 목록을 새로고침해 주세요.');
+
+  const statusMeta = {
+    approved: { label: '승인', className: 'approved' },
+    pending: { label: '검수 대기', className: 'pending' },
+    rejected: { label: '반려', className: 'rejected' },
+    not_submitted: { label: '미제출', className: 'not-submitted' },
+  };
+
   const stageCards = (participant.stages || []).map(stage => {
-    const missions = (stage.missions || []).map(mission => {
-      const labels = { approved: '승인', pending: '검수 대기', rejected: '반려', not_submitted: '미제출' };
-      const classes = { approved: 'pill-approved', pending: 'pill-pending', rejected: 'pill-rejected', not_submitted: 'pill-neutral' };
-      const status = mission.status || 'not_submitted';
-      return `<div class="participant-detail-mission"><span>${escapeHtml(mission.title)}</span><span class="pill ${classes[status] || 'pill-neutral'}">${labels[status] || '미제출'}</span>${mission.reviewNote ? `<small>${escapeHtml(mission.reviewNote)}</small>` : ''}</div>`;
+    const missions = Array.isArray(stage.missions) ? stage.missions : [];
+    const cells = Array.from({ length: 16 }, (_, position) => {
+      const mission = missions.find(item => Number(item.panelPosition) === position);
+      if (!mission) {
+        return '<div class="participant-board-cell is-empty" aria-hidden="true"></div>';
+      }
+      const status = statusMeta[mission.status] || statusMeta.not_submitted;
+      const missionNumber = Number(mission.number || mission.sortOrder || missions.indexOf(mission) + 1);
+      const details = [
+        `MISSION ${missionNumber}`,
+        mission.title || '',
+        status.label,
+        mission.reviewNote ? `반려 사유: ${mission.reviewNote}` : '',
+      ].filter(Boolean).join(' · ');
+      return `<div class="participant-board-cell is-${status.className}" role="img" aria-label="${escapeHtml(details)}" title="${escapeHtml(details)}"><span>${missionNumber}</span></div>`;
     }).join('');
-    return `<section class="participant-detail-stage"><div class="participant-detail-stage-head"><strong>STAGE 0${stage.id} · ${escapeHtml(stage.title)}</strong><span class="${stage.isCompleted ? 'pill pill-approved' : 'pill pill-neutral'}">${stage.isCompleted ? '클리어' : '진행 중'}</span></div><div class="participant-detail-progress"><span>${stage.approved} / ${stage.total} 미션 승인</span><strong>${stage.progressPercent}%</strong></div><div class="participant-progress-track"><span style="width:${Math.max(0,Math.min(100,Number(stage.progressPercent || 0)))}%"></span></div><div class="participant-detail-missions">${missions || '<p class="small-muted">활성 미션이 없습니다.</p>'}</div>${stage.completedAt ? `<small class="small-muted">클리어 일시 ${dateLabel(stage.completedAt)}</small>` : ''}</section>`;
+
+    return `<section class="participant-detail-stage">
+      <div class="participant-detail-stage-head">
+        <strong>STAGE 0${stage.id} · ${escapeHtml(stage.title)}</strong>
+        <span class="${stage.isCompleted ? 'pill pill-approved' : 'pill pill-neutral'}">${stage.isCompleted ? '클리어' : '진행 중'}</span>
+      </div>
+      ${missions.length
+        ? `<div class="participant-stage-board" role="group" aria-label="Stage ${stage.id} 미션 상태 패널">${cells}</div>
+           <div class="participant-board-legend">
+             <span><i class="is-approved"></i>승인</span>
+             <span><i class="is-pending"></i>검수 대기</span>
+             <span><i class="is-rejected"></i>반려</span>
+             <span><i class="is-not-submitted"></i>미제출</span>
+           </div>`
+        : '<p class="small-muted">활성 미션이 없습니다.</p>'}
+      ${stage.completedAt ? `<small class="small-muted participant-stage-completed-at">클리어 일시 ${dateLabel(stage.completedAt)}</small>` : ''}
+    </section>`;
   }).join('');
-  openModal(`<div class="participant-detail-modal"><div class="eyebrow">PARTICIPANT PROGRESS</div><h2 id="modalTitle">${escapeHtml(participant.nickname)} 진행 현황</h2><p>가입 ${dateLabel(participant.createdAt)} · 최근 활동 ${dateLabel(participant.lastActivityAt)}</p><div class="participant-detail-summary"><div><span>스테이지</span><strong>${participant.completedStageCount} / ${participant.totalStages}</strong></div><div><span>승인 미션</span><strong>${participant.approvedMissions} / ${participant.totalMissions}</strong></div><div><span>진행률</span><strong>${participant.missionProgressPercent}%</strong></div></div>${stageCards}<div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">닫기</button></div></div>`);
+
+  openModal(`<div class="participant-detail-modal">
+    <div class="eyebrow">PARTICIPANT PROGRESS</div>
+    <h2 id="modalTitle">${escapeHtml(participant.nickname)} 진행 현황</h2>
+    <p>가입 ${dateLabel(participant.createdAt)} · 최근 활동 ${dateLabel(participant.lastActivityAt)}</p>
+    <div class="participant-detail-summary">
+      <div><span>스테이지 클리어</span><strong>${Number(participant.completedStageCount || 0)} / ${Number(participant.totalStages || 0)}</strong></div>
+      <div><span>승인 미션</span><strong>${Number(participant.approvedMissions || 0)} / ${Number(participant.totalMissions || 0)}</strong></div>
+    </div>
+    ${stageCards}
+    <div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">닫기</button></div>
+  </div>`);
 }
 function showAdminLogin(message = '') {
   openModal(`<h2 id="modalTitle">운영진 로그인</h2><p>이벤트 관리 페이지에 접근하려면 운영진 PIN을 입력해 주세요.</p>${message ? `<p class="admin-login-error" role="alert">${escapeHtml(message)}</p>` : ''}<form id="adminLoginForm"><div class="field"><label>관리자 PIN</label><input class="text-input" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN 입력" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">로그인</button></div></form><p class="small-muted">운영진 인증은 서버에서 확인하며 세션은 이 브라우저에 안전한 쿠키로 유지됩니다.</p>`);
