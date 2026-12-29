@@ -950,6 +950,8 @@ modalContent.addEventListener('click', e => {
   } else if (btn.dataset.action === 'choose-profile') {
     localStorage.setItem(ACTIVE_USER_KEY, btn.dataset.user);
     closeModal(); view='home'; render(); toast('도전자를 변경했습니다.');
+  } else if (btn.dataset.action === 'delete-remote-participant') {
+    if (isNextAppShell) showRemoteParticipantDeleteConfirm(btn.dataset.user);
   } else if (btn.dataset.action === 'register') showRegisterModal();
 });
 
