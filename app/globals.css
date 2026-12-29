@@ -569,3 +569,38 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .admin-stage-accordion-content { padding: 14px; }
   .participant-delete-warning { padding: 13px; }
 }
+
+/* Participant nickname + PIN account flow */
+.participant-auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 18px 0 20px;
+  padding: 5px;
+  border: 1px solid #e8e4dc;
+  border-radius: 13px;
+  background: #f8f6f1;
+}
+.participant-auth-tab {
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #777284;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.participant-auth-tab.is-active {
+  background: #fff;
+  color: #211943;
+  box-shadow: 0 1px 5px rgb(33 25 67 / 9%);
+}
+@media (max-width: 480px) {
+  .participant-auth-tab {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+}

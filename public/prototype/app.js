@@ -9,7 +9,6 @@ const STORAGE_KEY = 'jubeat_unit_beginner_quest_v1';
 const ACTIVE_USER_KEY = 'jubeat_unit_active_participant_v1';
 const DB_NAME = 'jubeat-unit-media';
 const DB_STORE = 'photos';
-const ADMIN_STAGE_ACCORDION_KEY = 'jubeat_admin_stage_accordion_v1';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -373,7 +372,7 @@ function renderHome() {
         <div class="avatar">${participant ? escapeHtml(participant.nickname.slice(0,1).toUpperCase()) : 'U'}</div>
         <div><div class="profile-name">${participant ? `${escapeHtml(participant.nickname)} 님, 반가워요!` : '도전자 등록하기'}</div><div class="profile-caption">${participant ? '나의 유비트 입문 퀘스트가 진행 중이에요.' : '닉네임을 등록하고 첫 번째 미션을 시작해 보세요.'}</div></div>
       </div>
-      <div class="profile-actions">${participant ? `<button class="btn btn-outline" data-action="switch-profile">닉네임 변경</button><button class="btn btn-yellow" data-action="open-stage" data-stage="${state.stages.find(s=>!stageIsDone(participant,s.id) && stageIsUnlocked(participant,s.id))?.id || 4}">이어하기 →</button>` : `<button class="btn btn-primary" data-action="register">도전 시작하기 →</button>`}</div>
+      <div class="profile-actions">${participant ? `<button class="btn btn-outline" data-action="switch-profile">계정 설정</button><button class="btn btn-outline" data-action="login-another">다른 계정 로그인</button><button class="btn btn-yellow" data-action="open-stage" data-stage="${state.stages.find(s=>!stageIsDone(participant,s.id) && stageIsUnlocked(participant,s.id))?.id || 4}">이어하기 →</button>` : `<button class="btn btn-primary" data-action="register">도전 시작하기 →</button>`}</div>
     </section>
     <section class="progress-panel">
       <div class="progress-top"><strong>MY QUEST PROGRESS</strong><span class="progress-number">${participant ? state.stages.filter(s=>stageIsDone(participant,s.id)).length : 0} <small style="font:500 11px Pretendard;color:#938fa0">/ ${state.stages.length} STAGES</small></span></div>
@@ -504,30 +503,6 @@ function renderAdminTab() {
   if (adminTab === 'content') return renderQuizSettingsEditor();
   return renderParticipantsAdmin();
 }
-function readAdminStageAccordionState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(ADMIN_STAGE_ACCORDION_KEY) || '{}');
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
-  } catch {
-    return {};
-  }
-}
-function isAdminStageAccordionOpen(stageId, index) {
-  const saved = readAdminStageAccordionState();
-  const value = saved[String(stageId)];
-  // 처음 사용하는 경우에는 첫 번째 스테이지만 펼쳐 간결하게 시작합니다.
-  return typeof value === 'boolean' ? value : index === 0;
-}
-function persistAdminStageAccordionState(stageId, isOpen) {
-  try {
-    const saved = readAdminStageAccordionState();
-    saved[String(stageId)] = Boolean(isOpen);
-    localStorage.setItem(ADMIN_STAGE_ACCORDION_KEY, JSON.stringify(saved));
-  } catch {
-    // 저장소를 사용할 수 없는 환경에서도 아코디언 자체는 정상 동작합니다.
-  }
-}
-
 function renderQuizSettingsEditor() {
   if (!adminContent?.stages?.length) {
     return '<section class="data-state-card"><div class="eyebrow">ADMIN CONTENT</div><h1>콘텐츠 정보를 불러오지 못했어요.</h1><p>데이터 새로고침을 눌러 다시 시도해 주세요.</p></section>';
@@ -546,7 +521,7 @@ function renderQuizSettingsEditor() {
     </form>
   </section>`;
 
-  const stageCards = adminContent.stages.map((stage, stageIndex) => {
+  const stageCards = adminContent.stages.map(stage => {
     const quizSettings = adminQuizSettings[String(stage.id)] || { quizPrompt: stage.quizPrompt || '', acceptedAnswers: [] };
     const answers = Array.isArray(quizSettings.acceptedAnswers) ? quizSettings.acceptedAnswers.join('\n') : '';
     const activeMissions = stage.missions.filter(m => m.isActive);
@@ -555,7 +530,6 @@ function renderQuizSettingsEditor() {
       const found = activeMissions.findIndex(m => Number(m.position) === position);
       return `<span class="admin-board-cell ${found >= 0 ? 'occupied' : ''}">${found >= 0 ? String(found + 1).padStart(2, '0') : ''}</span>`;
     }).join('');
-    const accordionOpen = isAdminStageAccordionOpen(stage.id, stageIndex);
 
     const missionEditors = activeMissions.map((mission, index) => {
       const options = Array.from({ length: 16 }, (_, position) => `<option value="${position}" ${Number(mission.position) === position ? 'selected' : ''}>${position + 1}번 패널 · ${Math.floor(position / 4) + 1}행 ${position % 4 + 1}열</option>`).join('');
@@ -567,18 +541,14 @@ function renderQuizSettingsEditor() {
           <div class="field"><label>4×4 패널 위치</label><select class="select-input" data-mission-field="position">${options}</select><small>각 활성 미션은 서로 다른 패널 칸을 사용합니다.</small></div>
           <div class="field full"><label>미션 설명 및 도전 조건</label><textarea class="text-area" data-mission-field="description" maxlength="1000">${escapeHtml(mission.description)}</textarea></div>
         </div>
+        <div class="mission-editor-hint">미션 내용과 패널 위치는 스테이지 하단의 일괄 저장 버튼으로 한 번에 반영됩니다.</div>
       </div>`;
     }).join('');
 
     const archivedMarkup = archivedMissions.length ? `<details class="admin-panel" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">비활성 미션 ${archivedMissions.length}개 보기</summary>${archivedMissions.map(mission => `<div class="mission-editor-item"><div class="editor-item-top"><strong>${escapeHtml(mission.title)}</strong><button class="btn btn-outline" type="button" data-action="restore-mission" data-stage="${stage.id}" data-mission="${escapeHtml(mission.id)}">다시 활성화</button></div><small>기존 ${Number(mission.position) + 1}번 패널 · 제출 이력 보존</small><p class="small-muted">${escapeHtml(mission.description)}</p></div>`).join('')}</details>` : '';
 
-    return `<details class="admin-panel stage-editor admin-stage-accordion" data-stage-editor="${stage.id}" data-stage-accordion="${stage.id}" ${accordionOpen ? 'open' : ''}>
-      <summary class="admin-stage-accordion-summary">
-        <span class="admin-stage-accordion-heading"><span class="admin-stage-accordion-kicker">STAGE 0${stage.id}</span><strong>${escapeHtml(stage.title)}</strong></span>
-        <span class="badge-admin">${activeMissions.length}/16 ACTIVE</span>
-        <span class="admin-stage-accordion-chevron" aria-hidden="true"></span>
-      </summary>
-      <div class="admin-stage-accordion-content">
+    return `<section class="admin-panel stage-editor" data-stage-editor="${stage.id}">
+      <div class="panel-head"><h2>STAGE 0${stage.id} · ${escapeHtml(stage.title)}</h2><span class="badge-admin">${activeMissions.length}/16 ACTIVE</span></div>
       <div class="form-grid">
         <div class="field"><label>스테이지 이름</label><input class="text-input" data-stage-field="title" data-stage="${stage.id}" maxlength="80" value="${escapeHtml(stage.title)}" /></div>
         <div class="field full"><label>스테이지 설명</label><textarea class="text-area" data-stage-field="description" data-stage="${stage.id}" maxlength="500">${escapeHtml(stage.description)}</textarea></div>
@@ -596,11 +566,11 @@ function renderQuizSettingsEditor() {
       <div class="panel-head" style="margin-top:18px"><h2>패널 미션 ${activeMissions.length}/16</h2><button class="btn btn-yellow" type="button" data-action="add-mission" data-stage="${stage.id}" ${activeMissions.length >= 16 ? 'disabled' : ''}>+ 미션 추가</button></div>
       ${missionEditors || '<div class="empty-state">활성 미션이 없습니다. 미션을 추가해 주세요.</div>'}
       <div class="admin-save-all-row">
+        <div><strong>스테이지 미션 변경사항</strong><small>이 스테이지의 미션 이름·설명·인증 방식·4×4 위치를 한 번에 저장합니다.</small></div>
         <button class="btn btn-primary" type="button" data-action="save-stage-missions" data-stage="${stage.id}">변경사항 한 번에 저장</button>
       </div>
       ${archivedMarkup}
-      </div>
-    </details>`;
+    </section>`;
   }).join('');
 
   return `<div class="admin-heading"><div><h1>이벤트 · 미션 관리</h1><p>이벤트 기본 정보, 스테이지, 4×4 패널 미션과 보너스 퀴즈를 관리합니다. 저장한 내용은 Supabase에 반영됩니다.</p></div><span class="badge-admin">${adminContent.stages.length} STAGES · ${activeMissionCount} MISSIONS</span></div>
@@ -723,15 +693,9 @@ function showRemoteParticipantDeleteConfirm(participantId) {
     <div class="eyebrow">IRREVERSIBLE ACTION</div>
     <h2 id="modalTitle">참가자 데이터 삭제</h2>
     <p><strong>${escapeHtml(participant.nickname)}</strong> 참가자와 연결된 데이터를 모두 삭제합니다.</p>
-    <div class="participant-delete-warning" role="note" aria-label="삭제 안내">
-      <div class="participant-delete-warning-heading"><span aria-hidden="true">!</span><strong>삭제되는 항목</strong></div>
-      <ul>
-        <li>참가자 닉네임 및 익명 인증 계정</li>
-        <li>모든 스테이지 제출·검수 기록</li>
-        <li>스테이지 클리어 기록</li>
-        <li>제출 사진</li>
-      </ul>
-      <p>삭제 후에는 복구할 수 없습니다.</p>
+    <div class="admin-login-error" role="note" style="margin:12px 0;">
+      삭제되는 항목: 참가자 닉네임 및 익명 인증 계정, 모든 스테이지 제출·검수 기록, 스테이지 클리어 기록, 제출 사진.
+      <br />삭제 후에는 복구할 수 없습니다.
     </div>
     <form id="deleteRemoteParticipantForm" data-user="${escapeHtml(participant.id)}">
       <div class="field">
@@ -784,10 +748,27 @@ async function deleteRemoteParticipant(participantId, confirmationNickname) {
 function showAdminLogin(message = '') {
   openModal(`<h2 id="modalTitle">운영진 로그인</h2><p>이벤트 관리 페이지에 접근하려면 운영진 PIN을 입력해 주세요.</p>${message ? `<p class="admin-login-error" role="alert">${escapeHtml(message)}</p>` : ''}<form id="adminLoginForm"><div class="field"><label>관리자 PIN</label><input class="text-input" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN 입력" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">로그인</button></div></form><p class="small-muted">운영진 인증은 서버에서 확인하며 세션은 이 브라우저에 안전한 쿠키로 유지됩니다.</p>`);
 }
-function showRegisterModal() {
-  const participant = currentParticipant();
-  const isRename = Boolean(participant);
-  openModal(`<h2 id="modalTitle">${isRename ? '닉네임 변경' : '도전자 등록하기'}</h2><p>${isRename ? '현재 참가자 계정의 닉네임을 변경합니다. 미션 진행 정보는 유지됩니다.' : '이벤트에서 사용할 닉네임을 입력해 주세요. 같은 브라우저에서 이어서 진행할 수 있습니다.'}</p><form id="registerForm"><div class="field"><label>닉네임</label><input class="text-input" name="nickname" maxlength="16" value="${isRename ? escapeHtml(participant.nickname) : ''}" placeholder="예: 유비트뉴비" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">${isRename ? '닉네임 저장' : '등록하고 시작 →'}</button></div></form><p class="small-muted">참가자 정보는 Supabase에 저장됩니다. 동일한 브라우저에서 이어서 이용할 수 있습니다.</p>`);
+function showRegisterModal(mode = 'register', forceLogin = false) {
+  const participant = forceLogin ? null : currentParticipant();
+
+  if (!isNextAppShell) {
+    const isRename = Boolean(participant);
+    openModal(`<h2 id="modalTitle">${isRename ? '닉네임 변경' : '도전자 등록하기'}</h2><p>${isRename ? '현재 참가자 계정의 닉네임을 변경합니다. 미션 진행 정보는 유지됩니다.' : '이벤트에서 사용할 닉네임을 입력해 주세요.'}</p><form id="registerForm"><div class="field"><label>닉네임</label><input class="text-input" name="nickname" maxlength="16" value="${isRename ? escapeHtml(participant.nickname) : ''}" placeholder="예: 유비트뉴비" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">${isRename ? '닉네임 저장' : '등록하고 시작 →'}</button></div></form>`);
+    return;
+  }
+
+  if (participant) {
+    const isLinked = participant.isAnonymous === false;
+    openModal(`<h2 id="modalTitle">계정 설정</h2><p>${isLinked ? '닉네임을 변경하거나 PIN을 재설정할 수 있습니다. 기존 미션 진행 정보는 유지됩니다.' : '현재 브라우저에 저장된 참가자 계정을 닉네임 + PIN 로그인 계정으로 연결합니다. 기존 미션 진행 정보는 그대로 유지됩니다.'}</p><form id="participantCredentialsForm"><div class="field"><label>닉네임</label><input class="text-input" name="nickname" maxlength="16" value="${escapeHtml(participant.nickname)}" required /></div><div class="field"><label>PIN (숫자 6~8자리)</label><input class="text-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="6" maxlength="8" autocomplete="new-password" placeholder="새로 설정할 6~8자리 PIN" required /></div><div class="field"><label>PIN 확인</label><input class="text-input" name="pinConfirm" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="6" maxlength="8" autocomplete="new-password" placeholder="PIN을 한 번 더 입력" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">${isLinked ? '계정 정보 저장' : '계정 연결하기'}</button></div></form><p class="small-muted">PIN을 잊으면 기존에 로그인된 브라우저가 없는 경우 계정을 복구하기 어렵습니다. 다른 서비스에서 사용하는 비밀번호는 피하고 PIN을 안전하게 기억해 주세요.</p>`);
+    return;
+  }
+
+  const isLogin = mode === 'login';
+  const form = isLogin
+    ? `<form id="participantLoginForm"><div class="field"><label>닉네임</label><input class="text-input" name="nickname" maxlength="16" autocomplete="username" placeholder="등록한 닉네임" required /></div><div class="field"><label>PIN (숫자 6~8자리)</label><input class="text-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="6" maxlength="8" autocomplete="current-password" placeholder="6~8자리 PIN" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">로그인하고 이어하기 →</button></div></form>`
+    : `<form id="registerForm"><div class="field"><label>닉네임</label><input class="text-input" name="nickname" maxlength="16" autocomplete="username" placeholder="예: 유비트뉴비" required /></div><div class="field"><label>PIN (숫자 6~8자리)</label><input class="text-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="6" maxlength="8" autocomplete="new-password" placeholder="직접 정한 6~8자리 PIN" required /></div><div class="field"><label>PIN 확인</label><input class="text-input" name="pinConfirm" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="6" maxlength="8" autocomplete="new-password" placeholder="PIN을 한 번 더 입력" required /></div><div class="modal-actions"><button class="btn btn-outline" type="button" data-action="close-modal">취소</button><button class="btn btn-primary" type="submit">등록하고 시작 →</button></div></form>`;
+
+  openModal(`<h2 id="modalTitle">${isLogin ? '기존 참가자 로그인' : '도전자 등록하기'}</h2><p>${isLogin ? '등록할 때 사용한 닉네임과 PIN을 입력하면 다른 브라우저에서도 진행 상황을 이어갈 수 있습니다.' : '닉네임과 6~8자리 PIN을 등록하면 다른 브라우저에서도 같은 계정으로 이어갈 수 있습니다.'}</p><div class="participant-auth-tabs"><button type="button" class="participant-auth-tab ${isLogin ? '' : 'is-active'}" data-action="participant-auth-mode" data-mode="register">처음 참가</button><button type="button" class="participant-auth-tab ${isLogin ? 'is-active' : ''}" data-action="participant-auth-mode" data-mode="login">기존 참가자 로그인</button></div>${form}<p class="small-muted">PIN은 Supabase 인증 시스템에 안전하게 저장되며, 실제 이메일 주소는 필요하지 않습니다. PIN을 잊으면 계정 복구가 어려울 수 있으니 안전하게 기억해 주세요.</p>`);
 }
 function showReward() {
   const p = currentParticipant();
@@ -902,13 +883,6 @@ async function completeSelfMission(missionId, stageId, button) {
   }
 }
 
-// Native details toggle events do not bubble consistently; capture them at the app root.
-app.addEventListener('toggle', event => {
-  const accordion = event.target;
-  if (!accordion || accordion.tagName !== 'DETAILS' || !accordion.matches('[data-stage-accordion]')) return;
-  persistAdminStageAccordionState(accordion.dataset.stageAccordion, accordion.open);
-}, true);
-
 // Actions
 app.addEventListener('click', async e => {
   const btn = e.target.closest('[data-action]');
@@ -918,6 +892,7 @@ app.addEventListener('click', async e => {
   else if (action === 'home') { view = 'home'; render(); window.scrollTo(0,0); }
   else if (action === 'register') showRegisterModal();
   else if (action === 'switch-profile') showRegisterModal();
+  else if (action === 'login-another') showRegisterModal('login', true);
   else if (action === 'choose-profile') { localStorage.setItem(ACTIVE_USER_KEY, btn.dataset.user); closeModal(); view='home'; render(); toast('도전자를 변경했습니다.'); }
   else if (action === 'open-stage') { if (btn.disabled) return; selectedStageId = Number(btn.dataset.stage); view='stage'; render(); window.scrollTo(0,0); }
   else if (action === 'open-mission') openMissionModal(btn.dataset.stage, btn.dataset.mission);
@@ -976,6 +951,7 @@ modalContent.addEventListener('click', e => {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
   if (btn.dataset.action === 'close-modal') closeModal();
+  else if (btn.dataset.action === 'participant-auth-mode') showRegisterModal(btn.dataset.mode || 'register', true);
   else if (btn.dataset.action === 'upload') {
     fileInput.dataset.mission = btn.dataset.mission;
     fileInput.dataset.stage = btn.dataset.stage;
@@ -993,8 +969,6 @@ modalContent.addEventListener('click', e => {
   } else if (btn.dataset.action === 'choose-profile') {
     localStorage.setItem(ACTIVE_USER_KEY, btn.dataset.user);
     closeModal(); view='home'; render(); toast('도전자를 변경했습니다.');
-  } else if (btn.dataset.action === 'delete-remote-participant') {
-    if (isNextAppShell) showRemoteParticipantDeleteConfirm(btn.dataset.user);
   } else if (btn.dataset.action === 'register') showRegisterModal();
 });
 
@@ -1027,14 +1001,31 @@ app.addEventListener('submit', e => {
 });
 
 modalContent.addEventListener('submit', e => {
-  if (e.target.id === 'registerForm') {
+  if (['registerForm', 'participantCredentialsForm'].includes(e.target.id)) {
     e.preventDefault();
-    const nickname = String(new FormData(e.target).get('nickname') || '').trim();
+    const formData = new FormData(e.target);
+    const nickname = String(formData.get('nickname') || '').trim();
+    const pin = String(formData.get('pin') || '');
+    const pinConfirm = String(formData.get('pinConfirm') || '');
     if (!nickname) return;
     if (nickname.length > 16) { toast('닉네임은 16자 이하로 입력해 주세요.'); return; }
+    if (!/^\d{6,8}$/.test(pin)) { toast('PIN은 숫자 6~8자리로 입력해 주세요.'); return; }
+    if (pin !== pinConfirm) { toast('PIN 확인이 일치하지 않습니다.'); return; }
     const submitButton = $('button[type="submit"]', e.target);
     if (submitButton) { submitButton.disabled = true; submitButton.textContent = '저장 중…'; }
-    window.dispatchEvent(new CustomEvent('jubeat:register-participant', { detail: { nickname } }));
+    const eventName = e.target.id === 'registerForm' ? 'jubeat:register-participant' : 'jubeat:update-participant-credentials';
+    window.dispatchEvent(new CustomEvent(eventName, { detail: { nickname, pin } }));
+  }
+  if (e.target.id === 'participantLoginForm') {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const nickname = String(formData.get('nickname') || '').trim();
+    const pin = String(formData.get('pin') || '');
+    if (!nickname || nickname.length > 16) { toast('닉네임을 확인해 주세요.'); return; }
+    if (!/^\d{6,8}$/.test(pin)) { toast('PIN은 숫자 6~8자리로 입력해 주세요.'); return; }
+    const submitButton = $('button[type="submit"]', e.target);
+    if (submitButton) { submitButton.disabled = true; submitButton.textContent = '로그인 중…'; }
+    window.dispatchEvent(new CustomEvent('jubeat:login-participant', { detail: { nickname, pin } }));
   }
   if (e.target.id === 'adminLoginForm') {
     e.preventDefault();
@@ -1628,11 +1619,12 @@ function applySupabaseParticipant(detail) {
   // Participant identity is stored in Supabase; photo submission status is synced separately.
   let participant = state.participants.find(item => item.id === profile.id);
   if (!participant) {
-    participant = { id: profile.id, nickname: profile.nickname, createdAt: profile.created_at || new Date().toISOString(), submissions: {}, quizzes: {}, completedStages: [], progressLoaded: false, authUserId: profile.auth_user_id };
+    participant = { id: profile.id, nickname: profile.nickname, createdAt: profile.created_at || new Date().toISOString(), submissions: {}, quizzes: {}, completedStages: [], progressLoaded: false, authUserId: profile.auth_user_id, isAnonymous: profile.is_anonymous !== false };
     state.participants.push(participant);
   } else {
     participant.nickname = profile.nickname;
     participant.authUserId = profile.auth_user_id;
+    participant.isAnonymous = profile.is_anonymous !== false;
     participant.createdAt ||= profile.created_at;
     participant.submissions ||= {};
     participant.quizzes ||= {};
@@ -1653,7 +1645,8 @@ function applySupabaseParticipant(detail) {
     view = 'home';
   }
   render();
-  if (detail.source === 'save') toast(`${participant.nickname} 님, 참가자 정보가 저장되었습니다!`);
+  if (detail.source === 'save') toast(`${participant.nickname} 님, 계정 정보가 저장되었습니다!`);
+  else if (detail.source === 'login') toast(`${participant.nickname} 님, 다시 오신 것을 환영합니다!`);
 }
 
 window.addEventListener('jubeat:progress-ready', event => {
@@ -1777,8 +1770,16 @@ window.addEventListener('jubeat:participant-missing', () => {
 });
 window.addEventListener('jubeat:participant-error', event => {
   const message = event.detail?.message || '참가자 정보를 처리하지 못했습니다.';
-  const submitButton = $('#registerForm button[type="submit"]');
-  if (submitButton) { submitButton.disabled = false; submitButton.textContent = currentParticipant() ? '닉네임 저장' : '등록하고 시작 →'; }
+  const activeForm = $('#registerForm') || $('#participantCredentialsForm') || $('#participantLoginForm');
+  const submitButton = activeForm ? $('button[type="submit"]', activeForm) : null;
+  if (submitButton) {
+    submitButton.disabled = false;
+    submitButton.textContent = activeForm.id === 'participantLoginForm'
+      ? '로그인하고 이어하기 →'
+      : activeForm.id === 'participantCredentialsForm'
+        ? (currentParticipant()?.isAnonymous === false ? '계정 정보 저장' : '계정 연결하기')
+        : '등록하고 시작 →';
+  }
   toast(message);
 });
 

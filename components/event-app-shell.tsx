@@ -1,15 +1,20 @@
 'use client';
 
 import Script from 'next/script';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
-import { loadCurrentParticipant, saveParticipantNickname } from '@/lib/supabase/participants';
+import {
+  loadCurrentParticipant,
+  saveParticipantNickname,
+  setParticipantCredentials,
+  signInParticipantByNickname,
+} from '@/lib/supabase/participants';
 import { getSupabaseErrorInfo, getParticipantErrorMessage } from '@/lib/supabase/errors';
 import { loadPublicEventContent } from '@/lib/supabase/content';
 import { loadParticipantSubmissions, uploadMissionEvidence } from '@/lib/supabase/submissions';
-import Link from 'next/link';
 
 export function EventAppShell() {
   const pathname = usePathname() || '/';
@@ -166,7 +171,7 @@ export function EventAppShell() {
       if (detail?.participantId) void syncParticipantProgress(detail.participantId);
     };
 
-    const notifyParticipantReady = (participant: { id: string }, source: 'restore' | 'save') => {
+    const notifyParticipantReady = (participant: { id: string }, source: 'restore' | 'save' | 'login') => {
       dispatchParticipantEvent('jubeat:participant-ready', { participant, source });
       startParticipantSubmissionSync(participant.id);
       void syncParticipantProgress(participant.id);
@@ -238,18 +243,63 @@ export function EventAppShell() {
     };
 
     const handleParticipantRegister = (event: Event) => {
-      const detail = (event as CustomEvent<{ nickname?: string }>).detail;
+      const detail = (event as CustomEvent<{ nickname?: string; pin?: string }>).detail;
       const nickname = detail?.nickname ?? '';
-      void saveParticipantNickname(nickname)
-        .then((participant) => {
+      const pin = detail?.pin ?? '';
+      void (async () => {
+        let savedProfile: Awaited<ReturnType<typeof saveParticipantNickname>> | null = null;
+        try {
+          savedProfile = await saveParticipantNickname(nickname);
+          const participant = await setParticipantCredentials(nickname, pin);
           notifyParticipantReady(participant, 'save');
-        })
+        } catch (error) {
+          // If profile creation succeeded but PIN linking failed, keep the
+          // original browser session usable so the participant can retry in
+          // Account Settings without losing the just-created profile.
+          if (savedProfile) {
+            const profileToKeep = savedProfile;
+            const currentProfile = await loadCurrentParticipant().catch(() => profileToKeep);
+            if (currentProfile) notifyParticipantReady(currentProfile, 'restore');
+          }
+          const errorInfo = getSupabaseErrorInfo(error);
+          console.error('참가자 등록 또는 PIN 연결에 실패했습니다.', errorInfo);
+          dispatchParticipantEvent('jubeat:participant-error', {
+            message: error instanceof Error ? error.message : getParticipantErrorMessage(error),
+            code: errorInfo.code,
+            status: errorInfo.status,
+            details: errorInfo.details,
+            hint: errorInfo.hint,
+          });
+        }
+      })();
+    };
+
+    const handleParticipantCredentials = (event: Event) => {
+      const detail = (event as CustomEvent<{ nickname?: string; pin?: string }>).detail;
+      void setParticipantCredentials(detail?.nickname ?? '', detail?.pin ?? '')
+        .then((participant) => notifyParticipantReady(participant, 'save'))
         .catch((error: unknown) => {
           const errorInfo = getSupabaseErrorInfo(error);
-          console.error('참가자 등록에 실패했습니다.', errorInfo);
-          const message = getParticipantErrorMessage(error);
+          console.error('참가자 계정 정보 저장에 실패했습니다.', errorInfo);
           dispatchParticipantEvent('jubeat:participant-error', {
-            message,
+            message: error instanceof Error ? error.message : getParticipantErrorMessage(error),
+            code: errorInfo.code,
+            status: errorInfo.status,
+            details: errorInfo.details,
+            hint: errorInfo.hint,
+          });
+        });
+    };
+
+    const handleParticipantLogin = (event: Event) => {
+      const detail = (event as CustomEvent<{ nickname?: string; pin?: string }>).detail;
+      void signInParticipantByNickname(detail?.nickname ?? '', detail?.pin ?? '')
+        .then((participant) => notifyParticipantReady(participant, 'login'))
+        .catch((error: unknown) => {
+          const errorInfo = getSupabaseErrorInfo(error);
+          console.error('참가자 로그인에 실패했습니다.', errorInfo);
+          dispatchParticipantEvent('jubeat:participant-error', {
+            message: error instanceof Error ? error.message : getParticipantErrorMessage(error),
             code: errorInfo.code,
             status: errorInfo.status,
             details: errorInfo.details,
@@ -306,6 +356,8 @@ export function EventAppShell() {
     window.addEventListener('jubeat:app-ready', handleAppReady);
     window.addEventListener('jubeat:sync-progress', handleProgressSyncRequest);
     window.addEventListener('jubeat:register-participant', handleParticipantRegister);
+    window.addEventListener('jubeat:update-participant-credentials', handleParticipantCredentials);
+    window.addEventListener('jubeat:login-participant', handleParticipantLogin);
     window.addEventListener('jubeat:submit-evidence', handleSubmitEvidence);
     window.addEventListener('jubeat:reload-content', handleReloadContent);
     document.addEventListener('visibilitychange', handleParticipantVisibility);
@@ -315,6 +367,8 @@ export function EventAppShell() {
       window.removeEventListener('jubeat:app-ready', handleAppReady);
       window.removeEventListener('jubeat:sync-progress', handleProgressSyncRequest);
       window.removeEventListener('jubeat:register-participant', handleParticipantRegister);
+      window.removeEventListener('jubeat:update-participant-credentials', handleParticipantCredentials);
+      window.removeEventListener('jubeat:login-participant', handleParticipantLogin);
       window.removeEventListener('jubeat:submit-evidence', handleSubmitEvidence);
       window.removeEventListener('jubeat:reload-content', handleReloadContent);
       document.removeEventListener('visibilitychange', handleParticipantVisibility);
